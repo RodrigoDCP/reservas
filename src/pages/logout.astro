@@ -1,0 +1,7 @@
+---
+// --- LÓGICA DE CIERRE DE SESIÓN (SSR) ---
+// Simplemente eliminamos la cookie de administrador y redirigimos al login o inicio
+Astro.cookies.delete("admin_session", { path: "/" });
+
+return Astro.redirect("/login");
+---

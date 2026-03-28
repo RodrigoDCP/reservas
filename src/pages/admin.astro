@@ -1,0 +1,336 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+// --- SEGURIDAD DEL PANEL (COOKIE-BASED SESSION) ---
+const tokenSecreto = import.meta.env.ADMIN_API_TOKEN;
+const sessionCookieName = "admin_session";
+const sessionCookie = Astro.cookies.get(sessionCookieName)?.value;
+
+if (sessionCookie !== tokenSecreto) {
+  return Astro.redirect("/login");
+}
+
+// --- CONSUMO DE LA API ---
+const origin = Astro.url.origin;
+const res = await fetch(`${origin}/api/admin-reservas`, {
+    headers: { 'Cookie': `${sessionCookieName}=${sessionCookie}` }
+});
+const reservas = await res.json();
+
+const stats = {
+    total: reservas?.length || 0,
+    pendientes: reservas?.filter((r: any) => r.estado === 'pendiente').length || 0,
+    aceptadas: reservas?.filter((r: any) => r.estado === 'aceptada').length || 0
+};
+
+// Formateadores
+const formatDate = (dateStr: string) => {
+    return new Date(dateStr + 'T12:00:00').toLocaleDateString('es-ES', {
+        day: 'numeric', month: 'short'
+    });
+};
+---
+
+<Layout title="Dashboard de Reservas">
+  <div class="admin-wrapper fade-in">
+    <!-- Sub-header/Dashboard Header -->
+    <header class="dashboard-header">
+      <div class="container header-flex">
+          <div class="title-area">
+              <h1>Reservas</h1>
+              <p>Gestiona tu restaurante en tiempo real.</p>
+          </div>
+          <div class="actions-area">
+              <a href="/logout" class="btn-logout">Cerrar Sesión</a>
+          </div>
+      </div>
+    </header>
+
+    <!-- Stats Section -->
+    <section class="container stats-section">
+        <div class="stat-card">
+            <span class="stat-label">Total</span>
+            <span class="stat-value">{stats.total}</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Pendientes</span>
+            <span class="stat-value text-orange">{stats.pendientes}</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Aceptadas</span>
+            <span class="stat-value text-green">{stats.aceptadas}</span>
+        </div>
+    </section>
+
+    <!-- Main Content Table -->
+    <section class="container table-section">
+      {reservas && reservas.length > 0 ? (
+        <div class="apple-table-container">
+          <table class="apple-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>E-mail</th>
+                <th>Comensales</th>
+                <th>Estado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reservas.map((reserva: any) => (
+                <tr id={`row-${reserva.id}`}>
+                  <td class="td-date">
+                      <span class="day">{formatDate(reserva.fecha)}</span>
+                      <span class="hour">{reserva.hora}</span>
+                  </td>
+                  <td>
+                      <div class="client-info">
+                          <span class="name">{reserva.nombre}</span>
+                          <span class="phone">{reserva.telefono}</span>
+                      </div>
+                  </td>
+                  <td><span class="email">{reserva.email}</span></td>
+                  <td><span class="people">{reserva.personas}</span></td>
+                  <td>
+                      <span class={`status-pill ${reserva.estado}`} id={`status-${reserva.id}`}>
+                          {reserva.estado}
+                      </span>
+                  </td>
+                  <td class="text-right">
+                    <div class="action-wrap" id={`actions-${reserva.id}`}>
+                        {reserva.estado === 'pendiente' ? (
+                            <div class="btn-group">
+                                <button class="btn-action btn-check" data-id={reserva.id} data-action="aceptada">✓</button>
+                                <button class="btn-action btn-cross" data-id={reserva.id} data-action="cancelada">✕</button>
+                            </div>
+                        ) : (
+                            <span class="managed-label">Completado</span>
+                        )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="empty-dashboard">
+            <p>Aún no hay reservas para mostrar.</p>
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        document.body.addEventListener('click', async (e) => {
+            const btn = (e.target as HTMLElement).closest('.btn-action');
+            if (!btn) return;
+
+            const id = btn.getAttribute('data-id');
+            const action = btn.getAttribute('data-action');
+            if (!id || !action) return;
+
+            if (!confirm(`¿Confirmas cambiar el estado a ${action}?`)) return;
+
+            const wrap = document.getElementById(`actions-${id}`);
+            if (wrap) wrap.style.opacity = '0.3';
+
+            try {
+                const response = await fetch('/api/update-status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, estado: action })
+                });
+
+                if (response.ok) {
+                    const statusPill = document.getElementById(`status-${id}`);
+                    if (statusPill) {
+                        statusPill.className = `status-pill ${action}`;
+                        statusPill.innerText = action;
+                    }
+                    if (wrap) wrap.innerHTML = `<span class="managed-label">Completado</span>`;
+                }
+            } catch (err) {
+                alert('Error al actualizar.');
+            } finally {
+                if (wrap) wrap.style.opacity = '1';
+            }
+        });
+    });
+</script>
+
+<style>
+  .admin-wrapper {
+      padding-top: 52px; /* Navbar space */
+      min-height: 100vh;
+      background: var(--system-gray);
+  }
+
+  .dashboard-header {
+      padding: 40px 0;
+  }
+
+  .header-flex {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+  }
+
+  .title-area h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: -1px;
+      margin-bottom: 4px;
+  }
+
+  .title-area p {
+      font-size: 0.95rem;
+      color: var(--system-gray-dark);
+  }
+
+  .btn-logout {
+      font-size: 0.8rem;
+      color: var(--system-accent);
+      text-decoration: none;
+      font-weight: 500;
+  }
+
+  /* Stats cards */
+  .stats-section {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-bottom: 40px;
+  }
+
+  .stat-card {
+      background: var(--system-white);
+      padding: 24px;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      border: 1px solid rgba(0,0,0,0.03);
+  }
+
+  .stat-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--system-gray-dark);
+      letter-spacing: 0.5px;
+  }
+
+  .stat-value {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: var(--font-heading);
+  }
+
+  .text-orange { color: #f56300; }
+  .text-green { color: #2e7d32; }
+
+  /* Apple Style Table */
+  .apple-table-container {
+      background: var(--system-white);
+      border-radius: 24px;
+      padding: 12px;
+      border: 1px solid rgba(0,0,0,0.03);
+      overflow-x: auto;
+  }
+
+  .apple-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+  }
+
+  th {
+      text-align: left;
+      padding: 16px;
+      color: var(--system-gray-dark);
+      font-weight: 600;
+      border-bottom: 1px solid var(--system-gray);
+  }
+
+  td {
+      padding: 16px;
+      border-bottom: 1px solid var(--system-gray);
+      vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  tr:hover td {
+      background: #fafafc;
+  }
+
+  .td-date { width: 120px; }
+  .day { display: block; font-weight: 600; color: var(--system-black); }
+  .hour { font-size: 0.75rem; color: var(--system-gray-dark); }
+
+  .client-info .name { display: block; font-weight: 600; color: var(--system-black); font-size: 0.9rem; }
+  .client-info .phone { font-size: 0.75rem; color: var(--system-gray-dark); }
+
+  .email, .people { color: var(--system-gray-dark); font-weight: 500; }
+
+  /* Status Pills */
+  .status-pill {
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: capitalize;
+  }
+
+  .status-pill.pendiente { background: #fff4e5; color: #b76e00; }
+  .status-pill.aceptada { background: #e6f6ec; color: #008a2e; }
+  .status-pill.cancelada { background: #feecef; color: #d73a49; }
+
+  .text-right { text-align: right; }
+
+  /* Actions */
+  .btn-group {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+  }
+
+  .btn-action {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      transition: all 0.2s;
+      background: var(--system-gray);
+      color: var(--system-black);
+  }
+
+  .btn-check:hover { background: #e6f6ec; color: #008a2e; transform: scale(1.1); }
+  .btn-cross:hover { background: #feecef; color: #d73a49; transform: scale(1.1); }
+
+  .managed-label {
+      font-size: 0.75rem;
+      color: var(--system-gray-dark);
+      font-style: italic;
+  }
+
+  .empty-dashboard {
+      text-align: center;
+      padding: 100px 0;
+      color: var(--system-gray-dark);
+  }
+
+  @media (max-width: 768px) {
+      .stats-section { grid-template-columns: 1fr; }
+      .header-flex { flex-direction: column; align-items: flex-start; gap: 20px; }
+  }
+</style>

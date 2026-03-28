@@ -1,0 +1,167 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+// --- LÓGICA DE LOGIN (SSR) ---
+let error = "";
+const tokenSecreto = import.meta.env.ADMIN_API_TOKEN;
+
+if (Astro.request.method === "POST") {
+  try {
+    const data = await Astro.request.formData();
+    const token = data.get("password")?.toString();
+
+    if (token === tokenSecreto) {
+      Astro.cookies.set("admin_session", tokenSecreto, {
+        path: "/",
+        httpOnly: true,
+        secure: true,
+        sameSite: "strict",
+        maxAge: 60 * 60 * 24 
+      });
+      return Astro.redirect("/admin");
+    } else {
+      error = "Código de acceso incorrecto.";
+    }
+  } catch (err) {
+    error = "Error al procesar el inicio de sesión.";
+  }
+}
+
+if (Astro.cookies.get("admin_session")?.value === tokenSecreto) {
+  return Astro.redirect("/admin");
+}
+---
+
+<Layout title="Acceso Administrativo">
+  <section class="login-wrapper fade-in">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="logo">RODRIGO <span>DCP</span></div>
+        <p>Introduce tu código para gestionar las reservas.</p>
+      </div>
+
+      <form method="POST" class="login-form">
+        <div class="form-group">
+          <input 
+            type="password" 
+            id="password" 
+            name="password" 
+            placeholder="Código de seguridad" 
+            required 
+            autofocus
+          />
+        </div>
+
+        {error && <div class="error-msg">{error}</div>}
+
+        <button type="submit" class="btn-login">Entrar</button>
+      </form>
+
+      <div class="login-footer">
+        <a href="/">Volver al inicio</a>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .login-wrapper {
+    min-height: 90vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--system-gray);
+    padding: 20px;
+  }
+
+  .login-card {
+    background: var(--system-white);
+    width: 100%;
+    max-width: 360px;
+    padding: 48px 32px;
+    border-radius: 32px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.06);
+    text-align: center;
+    border: 1px solid rgba(0,0,0,0.02);
+  }
+
+  .login-header {
+      margin-bottom: 32px;
+  }
+
+  .login-header .logo {
+      font-size: 1.5rem;
+      margin-bottom: 12px;
+  }
+
+  .login-header p {
+    color: var(--system-gray-dark);
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
+  .form-group {
+    margin-bottom: 20px;
+  }
+
+  input {
+    width: 100%;
+    padding: 14px 16px;
+    background: var(--system-gray);
+    border: 1px solid transparent;
+    border-radius: 14px;
+    font-size: 1rem;
+    text-align: center;
+    transition: var(--transition);
+  }
+
+  input:focus {
+    outline: none;
+    background: white;
+    border-color: #0071e3;
+    box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.1);
+  }
+
+  .error-msg {
+    background: #fdf2f2;
+    color: #cf222e;
+    padding: 10px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    margin-bottom: 20px;
+    font-weight: 500;
+  }
+
+  .btn-login {
+    width: 100%;
+    background: #0071e3;
+    color: white;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+  }
+
+  .btn-login:hover {
+    background: #0077ed;
+    transform: scale(1.02);
+  }
+
+  .login-footer {
+    margin-top: 32px;
+  }
+
+  .login-footer a {
+    color: var(--system-gray-dark);
+    text-decoration: none;
+    font-size: 0.85rem;
+    transition: color 0.2s;
+  }
+
+  .login-footer a:hover {
+    color: var(--system-black);
+  }
+</style>

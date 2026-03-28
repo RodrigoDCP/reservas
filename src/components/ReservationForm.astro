@@ -1,0 +1,313 @@
+<form id="reservation-form" class="reservation-form fade-in">
+  <div class="form-header">
+    <h3>Detalles de la Reserva</h3>
+    <p>Completa los campos para confirmar tu mesa.</p>
+  </div>
+
+  <!-- Honeypot anti-bot -->
+  <div style="display: none;">
+      <input type="text" name="_hp_email" tabindex="-1" autocomplete="off" />
+  </div>
+
+  <div class="form-body">
+    <!-- Fila 1 -->
+    <div class="input-group">
+      <div class="input-field">
+        <label for="nombre">Nombre</label>
+        <input type="text" id="nombre" name="nombre" placeholder="Nombre completo" required minlength="3" />
+      </div>
+      <div class="input-field">
+        <label for="email">E-mail</label>
+        <input type="email" id="email" name="email" placeholder="correo@ejemplo.com" required />
+      </div>
+    </div>
+
+    <!-- Fila 2 -->
+    <div class="input-group">
+      <div class="input-field">
+        <label for="telefono">Teléfono</label>
+        <input type="tel" id="telefono" name="telefono" placeholder="+12345678" required pattern="[0-9+ \-]{8,}" />
+      </div>
+      <div class="input-field">
+        <label for="fecha">Día</label>
+        <input type="date" id="fecha" name="fecha" required />
+      </div>
+    </div>
+
+    <!-- Fila 3 -->
+    <div class="input-group">
+      <div class="input-field">
+        <label for="hora">Horario</label>
+        <select id="hora" name="hora" required>
+          <option value="" disabled selected>Seleccionar</option>
+          <option value="18:00">18:00</option>
+          <option value="18:30">18:30</option>
+          <option value="19:00">19:00</option>
+          <option value="19:30">19:30</option>
+          <option value="20:00">20:00</option>
+          <option value="20:30">20:30</option>
+          <option value="21:00">21:00</option>
+          <option value="21:30">21:30</option>
+          <option value="22:00">22:00</option>
+        </select>
+      </div>
+      <div class="input-field">
+        <label for="personas">Comensales</label>
+        <input type="number" id="personas" name="personas" min="1" max="10" value="2" required />
+      </div>
+    </div>
+
+    <!-- Comentarios -->
+    <div class="input-field">
+      <label for="comentarios">Notas</label>
+      <textarea id="comentarios" name="comentarios" rows="2" placeholder="Opcional: alergias, ubicación..."></textarea>
+    </div>
+  </div>
+
+  <!-- Cloudflare Turnstile -->
+  <div class="turnstile-wrap">
+    <div id="turnstile-container" class="cf-turnstile" data-sitekey={import.meta.env.PUBLIC_TURNSTILE_SITE_KEY} data-size="normal" data-theme="light"></div>
+  </div>
+
+  <div class="form-footer">
+    <button type="submit" id="submit-btn" class="btn-apple">
+      <span class="btn-text">Confirmar</span>
+      <div class="spinner"></div>
+    </button>
+  </div>
+  
+  <div id="status-message" class="status-box"></div>
+</form>
+
+<!-- Cloudflare Turnstile Script -->
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
+<script>
+  // Configurar fecha mínima
+  const dateInput = document.getElementById('fecha') as HTMLInputElement;
+  if (dateInput) {
+    const today = new Date().toISOString().split('T')[0];
+    dateInput.setAttribute('min', today);
+    dateInput.value = today;
+  }
+
+  const form = document.getElementById('reservation-form') as HTMLFormElement;
+  const statusMessage = document.getElementById('status-message');
+  const submitBtn = document.getElementById('submit-btn') as HTMLButtonElement;
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    form.classList.add('is-loading');
+    if (submitBtn) submitBtn.disabled = true;
+
+    const formData = new FormData(form);
+
+    try {
+      const response = await fetch('/api/reservar', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (response.ok && result.success) {
+        showStatus('✨ Tu reserva ha sido enviada con éxito.', 'success');
+        form.reset();
+        if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+      } else {
+        throw new Error(result.error || 'No se pudo completar la reserva.');
+      }
+    } catch (error: any) {
+        showStatus(error.message, 'error');
+    } finally {
+        if (form) form.classList.remove('is-loading');
+        if (submitBtn) submitBtn.disabled = false;
+        // Resetear Turnstile para permitir un nuevo envío
+        const w = window as any;
+        if (typeof w.turnstile !== 'undefined') {
+          w.turnstile.reset('#turnstile-container');
+        }
+    }
+  });
+
+  function showStatus(text: string, type: 'success' | 'error') {
+    if (statusMessage) {
+        statusMessage.textContent = text;
+        statusMessage.className = `status-box is-${type} visible`;
+        // statusMessage.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }
+</script>
+
+<style>
+  .reservation-form {
+    background: var(--system-white);
+    padding: 40px;
+    border-radius: 28px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02);
+    border: 1px solid rgba(0,0,0,0.04);
+  }
+
+  .form-header {
+      text-align: center;
+      margin-bottom: 40px;
+  }
+
+  .form-header h3 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+  }
+
+  .form-header p {
+      font-size: 0.95rem;
+      color: var(--system-gray-dark);
+      font-weight: 400;
+  }
+
+  .form-body {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+  }
+
+  .input-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+  }
+
+  .input-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+  }
+
+  label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--system-black);
+      padding-left: 4px;
+  }
+
+  input, select, textarea {
+      background: var(--system-gray);
+      border: 1px solid transparent;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      color: var(--system-black);
+      transition: all 0.2s;
+      appearance: none;
+  }
+
+  input:focus, select:focus, textarea:focus {
+      outline: none;
+      background: var(--system-white);
+      border-color: #0071e3;
+      box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.1);
+  }
+
+  select {
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 1rem;
+      padding-right: 40px;
+  }
+
+  textarea {
+      resize: vertical;
+  }
+
+  .turnstile-wrap {
+      display: flex;
+      justify-content: center;
+      margin-top: 8px;
+  }
+
+  .form-footer {
+      margin-top: 40px;
+  }
+
+  .btn-apple {
+      width: 100%;
+      background: #0071e3;
+      color: white;
+      border: none;
+      padding: 16px;
+      border-radius: 16px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+  }
+
+  .btn-apple:hover {
+      background: #0077ed;
+      transform: scale(1.01);
+  }
+
+  .btn-apple:disabled {
+      background: #d1d1d6;
+      cursor: not-allowed;
+  }
+
+  /* Spinner */
+  .spinner {
+      width: 20px;
+      height: 20px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      display: none;
+      animation: rotate 0.8s linear infinite;
+  }
+
+  .is-loading .btn-text { display: none; }
+  .is-loading .spinner { display: block; }
+
+  @keyframes rotate { to { transform: rotate(360deg); } }
+
+  /* Status Box */
+  .status-box {
+      margin-top: 24px;
+      padding: 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      text-align: center;
+      display: none;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.4s;
+  }
+
+  .status-box.visible {
+      display: block;
+      opacity: 1;
+      transform: translateY(0);
+  }
+
+  .status-box.is-success {
+      background: #f2fcf5;
+      color: #1a7f37;
+      border: 1px solid #d1f2e1;
+  }
+
+  .status-box.is-error {
+      background: #fdf2f2;
+      color: #cf222e;
+      border: 1px solid #f9dae0;
+  }
+
+  @media (max-width: 600px) {
+      .input-group { grid-template-columns: 1fr; }
+      .reservation-form { padding: 24px; }
+  }
+</style>
